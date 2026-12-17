@@ -81,7 +81,7 @@ dd{margin:2px 0 0;font-weight:700}
  .grid{grid-template-columns:minmax(0,1fr)}
 }
 @media(min-width:861px){.stage{display:grid;grid-template-columns:minmax(0,1fr) 400px;align-items:center}.scene{position:relative;grid-column:1;grid-row:1;height:100%}.deck{grid-column:2;grid-row:1;margin-right:clamp(16px,3vw,40px)}}
-@media(max-width:860px){h1{font-size:46px}.brand{max-width:none}.label{font-size:13px}}
+@media(max-width:860px){.brand{position:relative;left:auto;top:auto;max-width:none;text-align:center;padding:calc(env(safe-area-inset-top) + 26px) 20px 14px;margin-bottom:-1px;background:linear-gradient(180deg,#140a0e00 35%,#140a0e 100%)}h1{font-size:clamp(36px,13vw,60px);margin-top:2px;white-space:nowrap;display:inline-block;padding:0 .12em}.who{margin:4px 0 0;font-size:18px}.label{font-size:13px}.scene{height:56svh;min-height:340px}}
 @media(max-width:420px){dl{grid-template-columns:minmax(0,1fr)}.ctr{gap:18px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
@@ -89,13 +89,13 @@ dd{margin:2px 0 0;font-weight:700}
 <body>
 <main>
 <section class="stage" id="stage">
-  <div class="scene" id="scene">
-    <canvas id="gl" aria-label="Toca-discos em 3D com uma pequena estante de madeira ao lado"></canvas>
     <div class="brand">
       <p class="label">Vox-Pop, 1982</p>
       <h1>Meu Mundo</h1>
       <p class="who">Conchita Paz</p>
     </div>
+  <div class="scene" id="scene">
+    <canvas id="gl" aria-label="Toca-discos em 3D com uma pequena estante de madeira ao lado"></canvas>
     <div class="loading" id="loading">Montando o toca-discos…</div>
   </div>
   <div class="deck" id="deck">
@@ -380,7 +380,7 @@ async function drive(){
     g.globalAlpha = 1; const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); return t;
   }
   const walnut = wood('#5b3421', '#2e170c', '#8a5634');
-  const tableWood = wood('#2a1710', '#130905', '#4a2c1c', [6, 6]);
+  const tableWood = wood('#2a1710', '#130905', '#4a2c1c', [24, 24]);
   const shelfWood = wood('#7a4a2c', '#3d2212', '#a8714a');
 
   const REC_R = 1.5, LAB_R = 0.52, IN_R = 1.44, OUT_R = 0.64;
@@ -435,7 +435,7 @@ async function drive(){
   const glow = new THREE.PointLight(0xff5a3c, 2.2, 5, 2); glow.position.set(-2.6, 1.6, 2.8); scene.add(glow);
 
   /* mesa */
-  const table = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: tableWood, roughness: 0.55, metalness: 0 }));
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshStandardMaterial({ map: tableWood, roughness: 0.55, metalness: 0 }));
   table.rotation.x = -Math.PI/2; table.receiveShadow = true; scene.add(table);
 
   /* toca-discos */
@@ -538,7 +538,7 @@ async function drive(){
   /* layout responsivo */
   let L = null;
   const layouts = {
-    wide: { shelf: [-4.5, 0, -1.3], shelfRot: 0.5, present: [-1.5, 3.2, 1.6], cam: [1.2, 8.6, 10.5], target: [-0.8, 2.0, -0.6], W: 5.5, H: 4.3 },
+    wide: { shelf: [-4.5, 0, -1.3], shelfRot: 0.5, present: [-1.5, 3.2, 1.6], cam: [1.2, 8.6, 10.5], target: [-0.8, 2.5, -0.6], W: 5.5, H: 4.6 },
     tall: { shelf: [0.6, 0, -3.6], shelfRot: 0, present: [0.6, 3.9, -0.6], cam: [0.7, 9.0, 10.2], target: [0.75, 2.0, -1.0], W: 3.0, H: 4.9 }
   };
   const V3 = a => new THREE.Vector3(...a);
@@ -688,6 +688,19 @@ async function drive(){
   requestAnimationFrame(frame);
 })();
 }
+</script>
+<script>
+(function(){
+  const h=document.querySelector('.brand h1'), b=document.querySelector('.brand');
+  function fit(){
+    h.style.fontSize='';
+    if (innerWidth>860) return;
+    const room=b.clientWidth-40; let fs=parseFloat(getComputedStyle(h).fontSize);
+    while (h.scrollWidth>room && fs>24){ fs-=1; h.style.fontSize=fs+'px'; }
+  }
+  fit(); addEventListener('resize',fit);
+  if (document.fonts) document.fonts.ready.then(fit);
+})();
 </script>
 </body>
 </html>
