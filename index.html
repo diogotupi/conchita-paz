@@ -223,16 +223,21 @@ function audioInit(){
 }
 function blip(name, g = 1){ if (!actx || !sfx[name]) return; const s = actx.createBufferSource(), gn = actx.createGain(); s.buffer = sfx[name]; gn.gain.value = g; s.connect(gn); gn.connect(master); s.start(); }
 function crackle(v, t = .35){ if (!crackGain) return; const now = actx.currentTime; crackGain.gain.cancelScheduledValues(now); crackGain.gain.setValueAtTime(crackGain.gain.value, now); crackGain.gain.linearRampToValueAtTime(v, now + t); }
-let unlocked = false;
+let unlocked = false, unlockP = null, realPlay = false;
 function unlockMedia(){
   if (unlocked) return; unlocked = true;
   if (!au.src) au.src = tracks[0].src;
   au.muted = true;
-  const p = au.play();
-  if (p && p.then) p.then(() => { au.pause(); au.currentTime = 0; au.muted = false; }).catch(() => { au.muted = false; });
-  else { au.pause(); au.muted = false; }
+  let p;
+  try { p = au.play(); } catch(e){ p = null; }
+  // o "destrava" do iPhone: toca mudo e para, sem nunca disputar com o play de verdade
+  unlockP = (p && p.then ? p : Promise.resolve())
+    .then(() => { if (!realPlay){ au.pause(); try { au.currentTime = 0; } catch(e){} } })
+    .catch(() => {})
+    .finally(() => { au.muted = false; unlockP = null; });
 }
 
+let endedRetry = 0;
 /* ---------------- estado do player ---------------- */
 const S = { phase:'shelf', side:0, armDown:false, armTrack:-1, cur:0, wantTrack:0, wantPlay:false, resume:[0,0,0,0], busy:false, msgLock:false };
 function setMsg(t){ $('msg').textContent = t; }
@@ -251,8 +256,17 @@ function ui(){
   if (i !== S.cur || !au.duration){ $('cur').textContent = ok[i] ? fmt(S.resume[i]) : '0:00'; $('dur').textContent = ok[i] ? fmt(durs[i]) : 'em breve'; if (i !== S.cur) setSeek(0); }
 }
 function setSeek(p){ const s = $('seek'); s.value = Math.round(p*1000); s.style.setProperty('--p', (p*100).toFixed(2)+'%'); }
-au.addEventListener('timeupdate', () => { if (au.duration && S.cur === S.wantTrack){ setSeek(au.currentTime/au.duration); $('cur').textContent = fmt(au.currentTime); $('dur').textContent = fmt(au.duration); } });
+au.addEventListener('timeupdate', () => { if (au.currentTime > 5) endedRetry = 0; if (au.duration && S.cur === S.wantTrack){ setSeek(au.currentTime/au.duration); $('cur').textContent = fmt(au.currentTime); $('dur').textContent = fmt(au.duration); } });
 au.addEventListener('ended', () => {
+  // só avança se a faixa terminou de verdade: a certa, tocando, e no fim do arquivo
+  const t = tracks[S.cur], d = au.duration;
+  const real = !unlockP && realPlay && S.wantPlay && S.armDown && S.cur === S.wantTrack && S.armTrack === S.cur
+    && t && au.src.endsWith(t.src) && isFinite(d) && d > 0 && au.currentTime >= d - 2;
+  if (!real){
+    if (S.wantPlay && S.armDown && S.cur === S.wantTrack && endedRetry++ < 2){ if (isFinite(au.currentTime)) S.resume[S.cur] = au.currentTime; playAudioFor(S.cur); }
+    return;
+  }
+  endedRetry = 0;
   S.resume[S.cur] = 0;
   if (S.cur < tracks.length - 1){ S.wantTrack = S.cur + 1; ui(); drive(); }
   else { S.wantPlay = false; S.wantTrack = 0; S.ending = true; ui(); drive(); }
@@ -292,8 +306,12 @@ const V = { intro: async()=>{}, armTo: async()=>{}, lift: async()=>{}, lower: as
 
 async function playAudioFor(i){
   if (!ok[i]){ setMsg('Esta faixa ainda está a caminho. Por enquanto, fica o chiado do vinil.'); crackle(0.2); return; }
+  if (unlockP) await unlockP;
+  if (!S.wantPlay || S.wantTrack !== i) return;
+  realPlay = true;
   if (S.cur !== i || !au.src.endsWith(tracks[i].src)){ au.src = tracks[i].src; }
   S.cur = i;
+  au.muted = false;
   try { au.currentTime = S.resume[i] || 0; } catch(e){}
   crackle(0.03, 1.5);
   try { await au.play(); setMsg('Tocando no prato'); } catch(e){ setMsg('Toque no play de novo para ouvir'); S.wantPlay = false; ui(); }
