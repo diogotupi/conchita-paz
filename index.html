@@ -46,6 +46,20 @@ input[type=range]:disabled{opacity:.4;cursor:default}
 button:focus-visible,li:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
 button:disabled{opacity:.3;cursor:default}
 .msg{margin:0 0 18px;min-height:22px;text-align:center;font-size:14px;color:var(--soft)}
+.lyr{border-top:1px solid var(--line);margin:0 0 12px;padding-top:10px}
+.lyr-head{display:flex;justify-content:space-between;align-items:center;margin:0 0 2px 8px}
+.lyr-head h3{margin:0;font-size:13px;font-weight:700;color:var(--soft)}
+.lyr-tg{all:unset;cursor:pointer;font-size:12px;font-weight:700;color:var(--blue);padding:8px 10px;border-radius:999px}
+.lyr-tg:focus-visible{outline:2px solid var(--blue)}
+.lyr-box{position:relative;height:150px;overflow:hidden;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 30%,#000 70%,transparent 100%);mask-image:linear-gradient(180deg,transparent 0,#000 30%,#000 70%,transparent 100%);transition:height .35s ease,opacity .3s}
+.lyr.off .lyr-box{height:0;opacity:0}
+.lyr-in{position:absolute;left:0;right:0;top:0;transition:transform .55s cubic-bezier(.2,.7,.2,1);text-align:center}
+.lyr-in p{margin:0;padding:3px 10px;font-size:15px;font-weight:600;line-height:1.35;color:var(--soft);opacity:.45;transition:opacity .4s,color .4s,transform .4s;cursor:pointer;transform-origin:center}
+.lyr-in p.on{opacity:1;color:var(--cream);transform:scale(1.12);font-weight:800}
+.lyr-in p.near{opacity:.7}
+.lyr-in p.gap{font-size:13px;letter-spacing:.3em}
+.lyr-in p.note{font-size:12px;font-style:italic;cursor:default}
+@media(prefers-reduced-motion:reduce){.lyr-in,.lyr-in p{transition:none}}
 .sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;border-top:1px solid var(--line);padding-top:12px}
 .sides h3{margin:0 0 4px 8px;font-size:13px;font-weight:700;color:var(--soft)}
 ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
@@ -100,7 +114,7 @@ dd{margin:2px 0 0;font-weight:700}
 <script>
 /* garante a versão mais nova: se o site foi atualizado e o navegador guardou uma cópia antiga, recarrega uma vez */
 (function(){
-  var BUILD='202612180525'; window.__BUILD=BUILD;
+  var BUILD='202612180557'; window.__BUILD=BUILD;
   try {
     fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(v){
       v=(v||'').trim();
@@ -143,6 +157,10 @@ dd{margin:2px 0 0;font-weight:700}
       <button id="next" aria-label="Próxima faixa"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
     </div>
     <p class="msg" id="msg" aria-live="polite">Aperte o play e o disco sai da estante</p>
+    <div class="lyr" id="lyr">
+      <div class="lyr-head"><h3>Letra</h3><button type="button" class="lyr-tg" id="lyrTg" aria-expanded="true" aria-controls="lyrBox">Esconder</button></div>
+      <div class="lyr-box" id="lyrBox"><div class="lyr-in" id="lyrIn"></div></div>
+    </div>
     <div class="sides" id="sides"></div>
   </div>
 </section>
@@ -162,7 +180,7 @@ dd{margin:2px 0 0;font-weight:700}
       </div>
       <dl id="credits"></dl>
     </div>
-    <div class="foot"><span>Vox-Pop · Estéreo 10006 · SCDP 018/82</span><span>Ficha técnica transcrita da contracapa original</span><span id="ver">versão de 18/12, 02:25</span></div>
+    <div class="foot"><span>Vox-Pop · Estéreo 10006 · SCDP 018/82</span><span>Ficha técnica transcrita da contracapa original</span><span id="ver">versão de 18/12, 02:57</span></div>
   </div>
 </section>
 </main>
@@ -193,6 +211,7 @@ dd{margin:2px 0 0;font-weight:700}
 })();
 </script>
 
+<script src="letras.js?v=202612180557"></script>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script>
@@ -338,6 +357,7 @@ function ui(){
   tracks.forEach((t,k) => { const li = $('tr'+k); li.classList.toggle('on', k === i); li.setAttribute('aria-current', k === i ? 'true' : 'false'); });
   $('seek').disabled = !ok[i] || i !== S.cur;
   if (i !== S.cur || !au.duration){ $('cur').textContent = ok[i] ? fmt(S.resume[i]) : '0:00'; $('dur').textContent = ok[i] ? fmt(durs[i]) : 'em breve'; if (i !== S.cur) setSeek(0); }
+  if (typeof lyrTick === 'function' && window.__lyrReady) lyrTick();
 }
 function setSeek(p){ const s = $('seek'); s.value = Math.round(p*1000); s.style.setProperty('--p', (p*100).toFixed(2)+'%'); }
 au.addEventListener('timeupdate', () => {
@@ -395,6 +415,44 @@ if ('mediaSession' in navigator){
 }
 addEventListener('keydown', e => { if (e.code === 'Space' && !/INPUT|BUTTON|LI/.test(document.activeElement.tagName)){ e.preventDefault(); $('play').click(); } });
 ui();
+
+/* ---------------- letra sincronizada ---------------- */
+const LYR = window.__LYR || [[],[],[],[]];
+let lyrTrack = -1, lyrIdx = -2;
+function lyrBuild(i){
+  lyrTrack = i; lyrIdx = -2;
+  const L = LYR[i] || [];
+  $('lyrIn').innerHTML = L.map(([t, x], k) => x === '♪' ? `<p class="gap" data-k="${k}">♪ ♪ ♪</p>` : x.startsWith('(') ? `<p class="note" data-k="${k}">${esc(x)}</p>` : `<p data-k="${k}">${esc(x)}</p>`).join('');
+  lyrMark(-1);
+}
+function lyrMark(k){
+  if (k === lyrIdx) return; lyrIdx = k;
+  const ps = $('lyrIn').children; if (!ps.length) return;
+  for (let j = 0; j < ps.length; j++){ ps[j].classList.toggle('on', j === k); ps[j].classList.toggle('near', Math.abs(j - k) === 1); }
+  const el = ps[Math.max(0, k)], box = $('lyrBox').clientHeight || 150;
+  $('lyrIn').style.transform = `translateY(${Math.round(box/2 - el.offsetTop - el.offsetHeight/2)}px)`;
+}
+function lyrTick(){
+  const i = S.wantTrack;
+  if (i !== lyrTrack) lyrBuild(i);
+  if (loadedIdx !== i){ lyrMark(-1); return; }
+  const L = LYR[i] || [], t = au.currentTime + 0.25;
+  let k = -1; for (let j = 0; j < L.length; j++){ if (L[j][0] <= t) k = j; else break; }
+  lyrMark(k);
+}
+au.addEventListener('timeupdate', lyrTick);
+au.addEventListener('seeked', lyrTick);
+setInterval(() => { if (!au.paused) lyrTick(); }, 200);
+$('lyrIn').addEventListener('click', e => {
+  const p = e.target.closest('p'); if (!p || p.classList.contains('note')) return;
+  const L = LYR[lyrTrack]; if (!L) return; const t = L[+p.dataset.k][0];
+  if (lyrTrack === loadedIdx && S.wantPlay){ au.currentTime = Math.max(0, t - 0.3); S.resume[lyrTrack] = au.currentTime; lyrTick(); }
+});
+function lyrShow(on){ $('lyr').classList.toggle('off', !on); $('lyrTg').textContent = on ? 'Esconder' : 'Mostrar'; $('lyrTg').setAttribute('aria-expanded', on); try { localStorage.setItem('lyr', on ? '1' : '0'); } catch(e){} if (on){ lyrIdx = -2; requestAnimationFrame(lyrTick); } }
+$('lyrTg').addEventListener('click', () => lyrShow($('lyr').classList.contains('off')));
+lyrShow((() => { try { return localStorage.getItem('lyr') !== '0'; } catch(e){ return true; } })());
+addEventListener('resize', () => { lyrIdx = -2; lyrTick(); });
+window.__lyrReady = true; lyrTick();
 
 /* ---------------- motor de animação ---------------- */
 const tweens = new Set();
