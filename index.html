@@ -100,13 +100,13 @@ dd{margin:2px 0 0;font-weight:700}
 <script>
 /* garante a versão mais nova: se o site foi atualizado e o navegador guardou uma cópia antiga, recarrega uma vez */
 (function(){
-  var BUILD='202612180509';
+  var BUILD='202612180525'; window.__BUILD=BUILD;
   try {
     fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(v){
       v=(v||'').trim();
       if (!/^\d{12}$/.test(v) || v<=BUILD) return;
       var k='reloaded-'+v; if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k,'1');
-      location.replace(location.pathname+'?v='+v+location.hash);
+      location.replace(location.pathname+'?v='+v+(/[?&]debug=1/.test(location.search)?'&debug=1':'')+location.hash);
     }).catch(function(){});
   } catch(e){}
 })();
@@ -162,7 +162,7 @@ dd{margin:2px 0 0;font-weight:700}
       </div>
       <dl id="credits"></dl>
     </div>
-    <div class="foot"><span>Vox-Pop · Estéreo 10006 · SCDP 018/82</span><span>Ficha técnica transcrita da contracapa original</span><span id="ver">versão de 18/12, 02:09</span></div>
+    <div class="foot"><span>Vox-Pop · Estéreo 10006 · SCDP 018/82</span><span>Ficha técnica transcrita da contracapa original</span><span id="ver">versão de 18/12, 02:25</span></div>
   </div>
 </section>
 </main>
@@ -201,10 +201,10 @@ dd{margin:2px 0 0;font-weight:700}
 /* ---------------- dados do disco ---------------- */
 const ARTIST = 'Conchita Paz';
 const tracks = [
-  {n:'A Vida Não Parou', side:0, src:'faixas/1.mp3'},
-  {n:'Meu Mundo',        side:0, src:'faixas/2.mp3'},
-  {n:'Valeu a Pena',     side:1, src:'faixas/3.mp3'},
-  {n:'Maria Fernanda',   side:1, src:'faixas/4.mp3'}
+  {n:'A Vida Não Parou', side:0, src:'faixas/1.m4a'},
+  {n:'Meu Mundo',        side:0, src:'faixas/2.m4a'},
+  {n:'Valeu a Pena',     side:1, src:'faixas/3.m4a'},
+  {n:'Maria Fernanda',   side:1, src:'faixas/4.m4a'}
 ];
 const credits = [
   ['Direção e produção','Nilson Di Vanderlli'],
@@ -231,13 +231,35 @@ $('sides').innerHTML = [0,1].map(s => `<div><h3>Lado ${s?'B':'A'}</h3><ol>${trac
 
 /* ---------------- áudio ---------------- */
 const au = new Audio(); au.preload = 'auto';
-const ok = tracks.map(() => false), durs = tracks.map(() => NaN);
-tracks.forEach((t,i) => {
-  const a = new Audio(); a.preload = 'metadata';
-  a.onloadedmetadata = () => { ok[i] = true; durs[i] = a.duration; $('d'+i).textContent = fmt(a.duration); if (window.__vinyl) window.__vinyl.redraw(); ui(); };
-  a.onerror = () => { $('d'+i).textContent = 'em breve'; ui(); };
-  a.src = t.src;
-});
+const ok = tracks.map(() => true), durs = [222, 210, 196, 180];
+tracks.forEach((t,i) => { $('d'+i).textContent = fmt(durs[i]); });
+let loadedIdx = -1;
+
+/* modo diagnóstico: ?debug=1 mostra na tela o que o navegador está fazendo com o áudio */
+const DEBUG = /[?&]debug=1/.test(location.search);
+let dbg = () => {};
+if (DEBUG){
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:6px;right:6px;top:6px;z-index:9999;max-height:48vh;overflow:hidden;background:rgba(0,0,0,.85);color:#9f9;font:11px/1.35 ui-monospace,Menlo,monospace;padding:8px;border-radius:8px;pointer-events:none;white-space:pre-wrap;word-break:break-all';
+  document.body.appendChild(box);
+  const t0 = performance.now(), lines = [];
+  const n2 = x => isFinite(x) ? x.toFixed(2) : String(x);
+  const stat = () => {
+    const b = au.buffered, br = []; for (let k = 0; k < b.length; k++) br.push(Math.max(0, b.start(k)).toFixed(0) + '-' + b.end(k).toFixed(0));
+    return `arquivo: ${(au.currentSrc || au.src || '-').split('/').pop()}  (faixa ${loadedIdx + 1})\n`
+      + `tempo=${n2(au.currentTime)}  duração=${n2(au.duration)}  pausado=${au.paused}  fim=${au.ended}\n`
+      + `ready=${au.readyState} net=${au.networkState} buffer=[${br.join(' ')}]\n`
+      + `escolhida=${S.wantTrack + 1} tocando=${S.wantPlay}  versão ${window.__BUILD || '?'}\n`
+      + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 110);
+  };
+  const draw = () => { box.textContent = stat() + '\n――――\n' + lines.slice(-20).join('\n'); };
+  dbg = m => { lines.push(((performance.now() - t0)/1000).toFixed(1).padStart(6) + 's  ' + m); draw(); };
+  ['loadstart','loadedmetadata','durationchange','canplay','play','playing','pause','ended','seeking','seeked','waiting','stalled','error','emptied','abort']
+    .forEach(ev => au.addEventListener(ev, () => dbg(ev + '  t=' + n2(au.currentTime) + '  d=' + n2(au.duration) + (ev === 'error' && au.error ? '  code=' + au.error.code : ''))));
+  let lastTU = 0;
+  au.addEventListener('timeupdate', () => { const n = performance.now(); if (n - lastTU > 5000){ lastTU = n; dbg('timeupdate  t=' + n2(au.currentTime)); } });
+  setInterval(draw, 400);
+}
 
 let actx = null, crackGain = null, master = null, sfx = {};
 function audioInit(){
@@ -275,21 +297,31 @@ function audioInit(){
 }
 function blip(name, g = 1){ if (!actx || !sfx[name]) return; const s = actx.createBufferSource(), gn = actx.createGain(); s.buffer = sfx[name]; gn.gain.value = g; s.connect(gn); gn.connect(master); s.start(); }
 function crackle(v, t = .35){ if (!crackGain) return; const now = actx.currentTime; crackGain.gain.cancelScheduledValues(now); crackGain.gain.setValueAtTime(crackGain.gain.value, now); crackGain.gain.linearRampToValueAtTime(v, now + t); }
-let unlocked = false, unlockP = null, realPlay = false, selfPause = 0;
-function auPause(){ if (!au.paused){ selfPause = performance.now(); au.pause(); } }
-function unlockMedia(){
-  if (unlocked) return; unlocked = true;
-  if (!au.src) au.src = tracks[0].src;
-  au.muted = true;
-  let p;
-  try { p = au.play(); } catch(e){ p = null; }
-  // o "destrava" do iPhone: a faixa 1 começa muda dentro do toque e segue muda durante a animação.
-  // Sem pausar nem voltar no meio: na hora da agulha, playAudioFor põe em 0:00 e liga o som.
-  unlockP = (p && p.then ? p : Promise.resolve()).catch(() => {}).finally(() => { unlockP = null; });
+let selfPause = 0, playTok = 0;
+const P = { track:-1, from:0, wall:0, retried:false }; // de onde e quando a faixa atual começou a tocar
+/* toca a faixa direto no toque (o iPhone só deixa assim). A agulha é só a animação. */
+function startTrack(i, retry = false){
+  S.cur = i;
+  let from = S.resume[i] || 0;
+  if (!isFinite(from) || from < 0 || from > durs[i] - 8) from = 0;
+  S.resume[i] = from;
+  selfPause = performance.now();
+  if (loadedIdx !== i){
+    loadedIdx = i; au.src = tracks[i].src;
+    if (from > 0) au.addEventListener('loadedmetadata', () => { try { au.currentTime = from; } catch(e){} }, { once:true });
+  } else if (from > 0 || au.currentTime > 0.5){ try { au.currentTime = from; } catch(e){} }
+  P.track = i; P.from = from; P.wall = performance.now(); P.retried = retry;
+  dbg(`app: tocar faixa ${i + 1} a partir de ${from.toFixed(1)}s`);
+  const tok = ++playTok;
+  let pr; try { pr = au.play(); } catch(e){ pr = Promise.reject(e); }
+  if (pr && pr.then) pr.then(() => { if (tok === playTok){ P.wall = performance.now(); dbg('app: play() aceito'); } }).catch(err => {
+    dbg('app: play() recusado: ' + (err && err.name));
+    if (tok !== playTok || (err && err.name === 'AbortError')) return;
+    S.wantPlay = false; ui(); setMsg('Toque no play de novo para ouvir'); drive();
+  });
 }
+function stopTrack(){ if (!au.paused){ if (S.cur === loadedIdx) S.resume[S.cur] = au.currentTime; selfPause = performance.now(); au.pause(); } }
 
-let endedRetry = 0;
-const P = { track:-1, from:0, wall:0 }; // de onde e quando a faixa atual começou a tocar de verdade
 /* ---------------- estado do player ---------------- */
 const S = { phase:'shelf', side:0, armDown:false, armTrack:-1, cur:0, wantTrack:0, wantPlay:false, resume:[0,0,0,0], busy:false, msgLock:false };
 function setMsg(t){ $('msg').textContent = t; }
@@ -308,41 +340,39 @@ function ui(){
   if (i !== S.cur || !au.duration){ $('cur').textContent = ok[i] ? fmt(S.resume[i]) : '0:00'; $('dur').textContent = ok[i] ? fmt(durs[i]) : 'em breve'; if (i !== S.cur) setSeek(0); }
 }
 function setSeek(p){ const s = $('seek'); s.value = Math.round(p*1000); s.style.setProperty('--p', (p*100).toFixed(2)+'%'); }
-au.addEventListener('timeupdate', () => { if (au.muted) return; if (P.wall && performance.now() - P.wall > 20000) endedRetry = 0; if (au.duration && S.cur === S.wantTrack){ setSeek(au.currentTime/au.duration); $('cur').textContent = fmt(au.currentTime); $('dur').textContent = fmt(au.duration); } });
-au.addEventListener('ended', () => {
-  // só avança se a faixa terminou de verdade: a certa, tocando, e no fim do arquivo
-  const t = tracks[S.cur], d = au.duration;
-  // e só se tocou de fato até lá: o tempo de relógio desde o play tem que bater com o trecho ouvido
-  const heard = P.wall ? (performance.now() - P.wall)/1000 : 0;
-  const real = !au.muted && realPlay && S.wantPlay && S.armDown && S.cur === S.wantTrack && S.armTrack === S.cur
-    && t && au.src.endsWith(t.src) && isFinite(d) && d > 0 && au.currentTime >= d - 2
-    && P.track === S.cur && heard >= (d - P.from) - 20;
-  if (!real){
-    if (S.wantPlay && S.armDown && S.cur === S.wantTrack && endedRetry++ < 3){ S.resume[S.cur] = P.track === S.cur ? P.from : 0; playAudioFor(S.cur); }
-    return;
+au.addEventListener('timeupdate', () => {
+  if (S.cur === S.wantTrack && loadedIdx === S.cur){
+    const d = isFinite(au.duration) && au.duration > 0 ? au.duration : durs[S.cur];
+    setSeek(au.currentTime/d); $('cur').textContent = fmt(au.currentTime); $('dur').textContent = fmt(d);
   }
-  endedRetry = 0;
-  S.resume[S.cur] = 0;
-  if (S.cur < tracks.length - 1){ S.wantTrack = S.cur + 1; ui(); drive(); }
+});
+au.addEventListener('ended', () => {
+  const i = P.track, heard = (performance.now() - P.wall)/1000, expect = durs[i] - P.from;
+  dbg(`app: fim da faixa ${i + 1}, tocou ${heard.toFixed(1)}s de ${expect.toFixed(0)}s`);
+  if (!S.wantPlay || i !== S.wantTrack || i !== loadedIdx) return;
+  // terminou cedo demais (o navegador pulou pro fim): recomeça a mesma faixa uma vez
+  if (heard < expect - 15 && !P.retried){ dbg('app: fim cedo demais, recomeçando a faixa'); S.resume[i] = P.from; startTrack(i, true); return; }
+  S.resume[i] = 0;
+  if (i < tracks.length - 1){ S.wantTrack = i + 1; S.resume[i + 1] = 0; startTrack(i + 1); ui(); drive(); }
   else { S.wantPlay = false; S.wantTrack = 0; S.ending = true; ui(); drive(); }
 });
-$('seek').addEventListener('input', e => { if (!e.isTrusted) return; const p = e.target.value/1000; e.target.style.setProperty('--p',(p*100)+'%'); if (au.duration && S.cur === S.wantTrack){ au.currentTime = p*au.duration; S.resume[S.cur] = au.currentTime; } });
+$('seek').addEventListener('input', e => { if (!e.isTrusted) return; const p = e.target.value/1000; e.target.style.setProperty('--p',(p*100)+'%'); if (S.cur === S.wantTrack && loadedIdx === S.cur){ const d = isFinite(au.duration) && au.duration > 0 ? au.duration : durs[S.cur]; au.currentTime = p*d; S.resume[S.cur] = au.currentTime; } });
 
-function press(){ audioInit(); unlockMedia(); }
+function press(){ audioInit(); }
 $('play').addEventListener('click', () => {
   press();
-  if (S.wantPlay){ S.wantPlay = false; if (!au.paused){ if (!au.muted) S.resume[S.cur] = au.currentTime; auPause(); } }
-  else S.wantPlay = true;
+  if (S.wantPlay){ S.wantPlay = false; stopTrack(); dbg('app: pausar'); }
+  else { S.wantPlay = true; startTrack(S.wantTrack); }
   ui(); drive();
 });
-$('prev').addEventListener('click', () => { press(); if (S.cur === S.wantTrack && !au.muted && au.currentTime > 3 && !au.paused){ au.currentTime = 0; return; } if (S.wantTrack > 0){ S.wantTrack--; S.resume[S.wantTrack] = 0; S.wantPlay = true; ui(); drive(); } });
-$('next').addEventListener('click', () => { press(); if (S.wantTrack < tracks.length - 1){ S.wantTrack++; S.resume[S.wantTrack] = 0; S.wantPlay = true; ui(); drive(); } });
-function pick(i){ press(); if (i === S.wantTrack && S.wantPlay){ $('play').click(); return; } if (i !== S.wantTrack) S.resume[i] = 0; S.wantTrack = i; S.wantPlay = true; ui(); drive(); }
+$('prev').addEventListener('click', () => { press(); if (S.wantPlay && S.cur === S.wantTrack && au.currentTime > 3 && !au.paused){ au.currentTime = 0; return; } if (S.wantTrack > 0){ S.wantTrack--; S.resume[S.wantTrack] = 0; S.wantPlay = true; startTrack(S.wantTrack); ui(); drive(); } });
+$('next').addEventListener('click', () => { press(); if (S.wantTrack < tracks.length - 1){ S.wantTrack++; S.resume[S.wantTrack] = 0; S.wantPlay = true; startTrack(S.wantTrack); ui(); drive(); } });
+function pick(i){ press(); if (i === S.wantTrack && S.wantPlay){ $('play').click(); return; } if (i !== S.wantTrack) S.resume[i] = 0; S.wantTrack = i; S.wantPlay = true; startTrack(i); ui(); drive(); }
 $('sides').addEventListener('click', e => { const li = e.target.closest('li'); if (li) pick(+li.dataset.i); });
 $('sides').addEventListener('keydown', e => { const li = e.target.closest('li'); if (li && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); pick(+li.dataset.i); } });
 /* o sistema pausou (ligação, outro app, tela bloqueada): o player acompanha em vez de ficar "tocando" */
 au.addEventListener('pause', () => {
-  if (au.ended || au.muted || !realPlay) return;
+  if (au.ended) return;
   if (performance.now() - selfPause < 1500) return;
   if (S.wantPlay && S.cur === S.wantTrack){ S.resume[S.cur] = au.currentTime; S.wantPlay = false; ui(); setMsg('Pausado'); drive(); }
 });
@@ -382,28 +412,6 @@ function stepTweens(now){ for (const tw of tweens){ const p = Math.min(1, (now -
 /* V: implementação 3D (preenchida quando three.js carrega). Sem 3D, tudo vira instantâneo. */
 const V = { intro: async()=>{}, armTo: async()=>{}, lift: async()=>{}, lower: async()=>{}, rest: async()=>{}, flip: async()=>{}, spin: ()=>{}, focus: ()=>{} };
 
-async function playAudioFor(i){
-  if (!ok[i]){ setMsg('Esta faixa ainda está a caminho. Por enquanto, fica o chiado do vinil.'); crackle(0.2); return; }
-  if (unlockP) await unlockP;
-  if (!S.wantPlay || S.wantTrack !== i) return;
-  realPlay = true;
-  if (S.cur !== i || !au.src.endsWith(tracks[i].src)){ auPause(); au.src = tracks[i].src; }
-  S.cur = i;
-  let from = S.resume[i] || 0;
-  if (!isFinite(from) || from < 0 || (isFinite(durs[i]) && from > durs[i] - 8)) from = 0;
-  S.resume[i] = from;
-  try { au.currentTime = from; } catch(e){}
-  au.muted = false;
-  P.track = i; P.from = from; P.wall = performance.now();
-  crackle(0.03, 1.5);
-  try { await au.play(); P.wall = performance.now(); setMsg('Tocando no prato'); } catch(e){ setMsg('Toque no play de novo para ouvir'); S.wantPlay = false; ui(); return; }
-  // conferência: se o navegador largou a faixa longe de onde devia começar, volta pro lugar certo
-  setTimeout(() => {
-    if (P.track !== i || S.cur !== i || au.paused || !S.wantPlay) return;
-    const t = au.currentTime, el = (performance.now() - P.wall)/1000;
-    if (!isFinite(t) || t < from - 1 || t > from + el + 4){ try { au.currentTime = from; } catch(e){} P.wall = performance.now(); }
-  }, 1500);
-}
 async function drive(){
   if (S.busy) return; S.busy = true;
   try {
@@ -415,24 +423,20 @@ async function drive(){
         await V.intro(); S.phase = 'deck'; continue;
       }
       if (wantSide !== S.side && (S.wantPlay || S.armDown)){
-        if (S.armDown){ auPause(); crackle(0, .15); await V.lift(); S.armDown = false; }
+        if (S.armDown){ crackle(0, .15); await V.lift(); S.armDown = false; }
         setMsg(`Virando para o lado ${wantSide ? 'B' : 'A'}…`);
         await V.rest(); await V.flip(wantSide); S.side = wantSide; continue;
       }
       if (S.wantPlay){
-        if (S.armDown && S.armTrack === want){
-          if (au.paused && ok[want]) await playAudioFor(want);
-          break;
-        }
-        if (S.armDown){ auPause(); crackle(0, .12); await V.lift(); S.armDown = false; }
+        if (S.armDown && S.armTrack === want){ setMsg('Tocando no prato'); break; }
+        if (S.armDown){ crackle(0, .12); await V.lift(); S.armDown = false; }
         setMsg('Descendo a agulha…');
         S.cur = want; S.armTrack = want;
-        await V.armTo(want, S.resume[want] && durs[want] ? S.resume[want]/durs[want] : 0);
+        await V.armTo(want, (loadedIdx === want && !au.paused) ? Math.min(.98, (au.currentTime + 2)/durs[want]) : (S.resume[want] ? S.resume[want]/durs[want] : 0));
         if (!S.wantPlay || S.wantTrack !== want) continue;
         await V.lower(); S.armDown = true; blip('drop', .9); crackle(0.22, .05);
-        await wait(0.9);
-        if (!S.wantPlay || S.wantTrack !== want) continue;
-        await playAudioFor(want); continue;
+        await wait(0.6); crackle(0.03, 1.5);
+        continue;
       }
       // pausado
       if (S.armDown){ crackle(0, .2); await V.lift(); S.armDown = false; blip('lift', .7); }
