@@ -85,6 +85,20 @@ dd{margin:2px 0 0;font-weight:700}
 @media(max-width:420px){dl{grid-template-columns:minmax(0,1fr)}.ctr{gap:18px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
+<script>
+/* garante a versão mais nova: se o site foi atualizado e o navegador guardou uma cópia antiga, recarrega uma vez */
+(function(){
+  var BUILD='202612180417';
+  try {
+    fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(v){
+      v=(v||'').trim();
+      if (!/^\d{12}$/.test(v) || v<=BUILD) return;
+      var k='reloaded-'+v; if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k,'1');
+      location.replace(location.pathname+'?v='+v+location.hash);
+    }).catch(function(){});
+  } catch(e){}
+})();
+</script>
 </head>
 <body>
 <main>
@@ -136,7 +150,7 @@ dd{margin:2px 0 0;font-weight:700}
       </div>
       <dl id="credits"></dl>
     </div>
-    <div class="foot"><span>Vox-Pop · Estéreo 10006 · SCDP 018/82</span><span>Ficha técnica transcrita da contracapa original</span></div>
+    <div class="foot"><span>Vox-Pop · Estéreo 10006 · SCDP 018/82</span><span>Ficha técnica transcrita da contracapa original</span><span id="ver">versão de 18/12, 01:17</span></div>
   </div>
 </section>
 </main>
