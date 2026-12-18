@@ -36,7 +36,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;heigh
 input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:var(--cream)}
 input[type=range]:disabled{opacity:.4;cursor:default}
 .times{display:flex;justify-content:space-between;font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums}
-.ctr{display:flex;justify-content:center;align-items:center;gap:26px;margin:8px 0 6px}
+.ctr{display:flex;justify-content:center;align-items:center;gap:26px;margin:18px 0 22px}
 .ctr button{border:0;background:none;cursor:pointer;display:grid;place-items:center;border-radius:50%;width:48px;height:48px;padding:0}
 .ctr svg{width:24px;height:24px}
 .ctr .big{width:74px;height:74px;background:var(--blue);color:var(--bg);box-shadow:0 0 0 8px #a9d4e81f,0 14px 30px #0009;transition:transform .2s,box-shadow .3s}
@@ -45,7 +45,7 @@ input[type=range]:disabled{opacity:.4;cursor:default}
 .playing .ctr .big{box-shadow:0 0 0 12px #a9d4e826,0 14px 30px #0009}
 button:focus-visible,li:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
 button:disabled{opacity:.3;cursor:default}
-.msg{margin:2px 0 10px;min-height:22px;text-align:center;font-size:14px;color:var(--soft)}
+.msg{margin:0 0 18px;min-height:22px;text-align:center;font-size:14px;color:var(--soft)}
 .sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;border-top:1px solid var(--line);padding-top:12px}
 .sides h3{margin:0 0 4px 8px;font-size:13px;font-weight:700;color:var(--soft)}
 ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
@@ -88,7 +88,7 @@ dd{margin:2px 0 0;font-weight:700}
 <script>
 /* garante a versão mais nova: se o site foi atualizado e o navegador guardou uma cópia antiga, recarrega uma vez */
 (function(){
-  var BUILD='202612180417';
+  var BUILD='202612180429';
   try {
     fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(v){
       v=(v||'').trim();
@@ -150,7 +150,7 @@ dd{margin:2px 0 0;font-weight:700}
       </div>
       <dl id="credits"></dl>
     </div>
-    <div class="foot"><span>Vox-Pop · Estéreo 10006 · SCDP 018/82</span><span>Ficha técnica transcrita da contracapa original</span><span id="ver">versão de 18/12, 01:17</span></div>
+    <div class="foot"><span>Vox-Pop · Estéreo 10006 · SCDP 018/82</span><span>Ficha técnica transcrita da contracapa original</span><span id="ver">versão de 18/12, 01:29</span></div>
   </div>
 </section>
 </main>
