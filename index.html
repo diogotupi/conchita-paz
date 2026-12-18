@@ -114,7 +114,7 @@ dd{margin:2px 0 0;font-weight:700}
 <script>
 /* garante a versão mais nova: se o site foi atualizado e o navegador guardou uma cópia antiga, recarrega uma vez */
 (function(){
-  var BUILD='202612180613'; window.__BUILD=BUILD;
+  var BUILD='202612181502'; window.__BUILD=BUILD;
   try {
     fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(v){
       v=(v||'').trim();
@@ -180,7 +180,7 @@ dd{margin:2px 0 0;font-weight:700}
       </div>
       <dl id="credits"></dl>
     </div>
-    <div class="foot"><span>Vox-Pop · Estéreo 10006 · SCDP 018/82</span><span>Ficha técnica transcrita da contracapa original</span><span id="ver">versão de 18/12, 03:13</span></div>
+    <div class="foot"><span>Vox-Pop · Estéreo 10006 · SCDP 018/82</span><span>Ficha técnica transcrita da contracapa original</span><span id="ver">versão de 18/12, 12:02</span></div>
   </div>
 </section>
 </main>
@@ -211,7 +211,7 @@ dd{margin:2px 0 0;font-weight:700}
 })();
 </script>
 
-<script src="letras.js?v=202612180613"></script>
+<script src="letras.js?v=202612181502"></script>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script>
@@ -324,7 +324,7 @@ function startTrack(i, retry = false){
   let from = S.resume[i] || 0;
   if (!isFinite(from) || from < 0 || from > durs[i] - 8) from = 0;
   S.resume[i] = from;
-  selfPause = performance.now();
+  selfPause = performance.now(); au.loop = false; pending = -1;
   if (loadedIdx !== i){
     loadedIdx = i; au.src = tracks[i].src;
     if (from > 0) au.addEventListener('loadedmetadata', () => { try { au.currentTime = from; } catch(e){} }, { once:true });
@@ -336,8 +336,28 @@ function startTrack(i, retry = false){
   if (pr && pr.then) pr.then(() => { if (tok === playTok){ P.wall = performance.now(); dbg('app: play() aceito'); } }).catch(err => {
     dbg('app: play() recusado: ' + (err && err.name));
     if (tok !== playTok || (err && err.name === 'AbortError')) return;
+    if (err && err.name === 'NotAllowedError' && !directMode){ directMode = true; dbg('app: daqui em diante o som começa no toque'); }
     S.wantPlay = false; ui(); setMsg('Toque no play de novo para ouvir'); drive();
   });
+}
+/* no toque o player toca um trecho de silêncio (o iPhone exige que o play venha do toque);
+   a música de verdade só entra quando a agulha encosta no disco (needleDown) */
+const LEAD = 'faixas/silencio.m4a';
+let pending = -1, directMode = false;
+function cue(i){
+  if (directMode){ startTrack(i); return; }
+  pending = i; S.cur = i;
+  if (loadedIdx !== -1 || !au.src){ selfPause = performance.now(); loadedIdx = -1; au.src = LEAD; }
+  au.loop = true;
+  dbg(`app: silêncio até a agulha descer (faixa ${i + 1})`);
+  const tok = ++playTok;
+  let pr; try { pr = au.play(); } catch(e){ pr = Promise.reject(e); }
+  if (pr && pr.then) pr.catch(err => { dbg('app: play() do silêncio recusado: ' + (err && err.name)); });
+}
+function needleDown(i){
+  if (!S.wantPlay || S.wantTrack !== i) return;
+  if (loadedIdx === i && !au.paused) return;
+  pending = -1; startTrack(i); setMsg('Tocando no prato');
 }
 function stopTrack(){ if (!au.paused){ if (S.cur === loadedIdx) S.resume[S.cur] = au.currentTime; selfPause = performance.now(); au.pause(); } }
 
@@ -373,7 +393,7 @@ au.addEventListener('ended', () => {
   // terminou cedo demais (o navegador pulou pro fim): recomeça a mesma faixa uma vez
   if (heard < expect - 15 && !P.retried){ dbg('app: fim cedo demais, recomeçando a faixa'); S.resume[i] = P.from; startTrack(i, true); return; }
   S.resume[i] = 0;
-  if (i < tracks.length - 1){ S.wantTrack = i + 1; S.resume[i + 1] = 0; startTrack(i + 1); ui(); drive(); }
+  if (i < tracks.length - 1){ S.wantTrack = i + 1; S.resume[i + 1] = 0; cue(i + 1); ui(); drive(); }
   else { S.wantPlay = false; S.wantTrack = 0; S.ending = true; ui(); drive(); }
 });
 $('seek').addEventListener('input', e => { if (!e.isTrusted) return; const p = e.target.value/1000; e.target.style.setProperty('--p',(p*100)+'%'); if (S.cur === S.wantTrack && loadedIdx === S.cur){ const d = isFinite(au.duration) && au.duration > 0 ? au.duration : durs[S.cur]; au.currentTime = p*d; S.resume[S.cur] = au.currentTime; } });
@@ -382,19 +402,19 @@ function press(){ audioInit(); }
 $('play').addEventListener('click', () => {
   press();
   if (S.wantPlay){ S.wantPlay = false; stopTrack(); dbg('app: pausar'); }
-  else { S.wantPlay = true; startTrack(S.wantTrack); }
+  else { S.wantPlay = true; cue(S.wantTrack); }
   ui(); drive();
 });
-$('prev').addEventListener('click', () => { press(); if (S.wantPlay && S.cur === S.wantTrack && au.currentTime > 3 && !au.paused){ au.currentTime = 0; return; } if (S.wantTrack > 0){ S.wantTrack--; S.resume[S.wantTrack] = 0; S.wantPlay = true; startTrack(S.wantTrack); ui(); drive(); } });
-$('next').addEventListener('click', () => { press(); if (S.wantTrack < tracks.length - 1){ S.wantTrack++; S.resume[S.wantTrack] = 0; S.wantPlay = true; startTrack(S.wantTrack); ui(); drive(); } });
-function pick(i){ press(); if (i === S.wantTrack && S.wantPlay){ $('play').click(); return; } if (i !== S.wantTrack) S.resume[i] = 0; S.wantTrack = i; S.wantPlay = true; startTrack(i); ui(); drive(); }
+$('prev').addEventListener('click', () => { press(); if (S.wantPlay && S.cur === S.wantTrack && loadedIdx === S.cur && au.currentTime > 3 && !au.paused){ au.currentTime = 0; return; } if (S.wantTrack > 0){ S.wantTrack--; S.resume[S.wantTrack] = 0; S.wantPlay = true; cue(S.wantTrack); ui(); drive(); } });
+$('next').addEventListener('click', () => { press(); if (S.wantTrack < tracks.length - 1){ S.wantTrack++; S.resume[S.wantTrack] = 0; S.wantPlay = true; cue(S.wantTrack); ui(); drive(); } });
+function pick(i){ press(); if (i === S.wantTrack && S.wantPlay){ $('play').click(); return; } if (i !== S.wantTrack) S.resume[i] = 0; S.wantTrack = i; S.wantPlay = true; cue(i); ui(); drive(); }
 $('sides').addEventListener('click', e => { const li = e.target.closest('li'); if (li) pick(+li.dataset.i); });
 $('sides').addEventListener('keydown', e => { const li = e.target.closest('li'); if (li && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); pick(+li.dataset.i); } });
 /* o sistema pausou (ligação, outro app, tela bloqueada): o player acompanha em vez de ficar "tocando" */
 au.addEventListener('pause', () => {
   if (au.ended) return;
   if (performance.now() - selfPause < 1500) return;
-  if (S.wantPlay && S.cur === S.wantTrack){ S.resume[S.cur] = au.currentTime; S.wantPlay = false; ui(); setMsg('Pausado'); drive(); }
+  if (S.wantPlay && S.cur === S.wantTrack){ if (loadedIdx === S.cur) S.resume[S.cur] = au.currentTime; S.wantPlay = false; ui(); setMsg('Pausado'); drive(); }
 });
 /* voltou depois de muito tempo, ou a página foi restaurada da memória: começa do zero, na faixa 1 */
 let hiddenAt = 0;
@@ -486,13 +506,14 @@ async function drive(){
         await V.rest(); await V.flip(wantSide); S.side = wantSide; continue;
       }
       if (S.wantPlay){
-        if (S.armDown && S.armTrack === want){ setMsg('Tocando no prato'); break; }
+        if (S.armDown && S.armTrack === want){ needleDown(want); setMsg('Tocando no prato'); break; }
         if (S.armDown){ crackle(0, .12); await V.lift(); S.armDown = false; }
         setMsg('Descendo a agulha…');
         S.cur = want; S.armTrack = want;
         await V.armTo(want, (loadedIdx === want && !au.paused) ? Math.min(.98, (au.currentTime + 2)/durs[want]) : (S.resume[want] ? S.resume[want]/durs[want] : 0));
         if (!S.wantPlay || S.wantTrack !== want) continue;
         await V.lower(); S.armDown = true; blip('drop', .9); crackle(0.22, .05);
+        if (S.wantPlay && S.wantTrack === want) needleDown(want);
         await wait(0.6); crackle(0.03, 1.5);
         continue;
       }
@@ -839,7 +860,7 @@ async function drive(){
     spinSpeed += (spinTarget - spinSpeed) * Math.min(1, dt * 1.6);
     spinner.rotation.y -= spinSpeed * dt;
     if (armFollow && S.armDown){
-      const i = S.cur, p = (au.duration && !au.paused && i === S.armTrack) ? au.currentTime/au.duration : null;
+      const i = S.cur, p = (au.duration && !au.paused && i === S.armTrack && loadedIdx === i) ? au.currentTime/au.duration : null;
       if (p !== null){ const y = yawFor(radiusFor(i, p)); armYaw.rotation.y += (y - armYaw.rotation.y) * Math.min(1, dt*4); }
       armTilt.rotation.x = Math.sin(now*OMEGA)*0.0015; // ondulação leve do disco
     }
